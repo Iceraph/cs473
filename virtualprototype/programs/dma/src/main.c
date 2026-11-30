@@ -9,7 +9,48 @@
 #include <string.h>
 #include "fractal_fxpt.h"
 
+//#define __REALLY_FAST__
+//2.3 DMA instead of cache
+/*#define BUFFER_SIZE 256         //words
+#define SPM_ADDRESS 0xC0000000
+#define BURST_1024 255
+#define BURST_256   63
+#define BURST_32    7
+
+volatile uint32_t *spm_buffer = (volatile uint32_t *)SPM_ADDRESS;
+volatile uint32_t *dma = (volatile uint32_t *)DMA_BASE_ADDRESS;*/
 rgb565 frameBuffer[SCREEN_WIDTH*SCREEN_HEIGHT];
+
+//2.3 DMA instead of cache
+/*void dma_transfer(uint32_t framebuffer_address, uint32_t burst_size) {
+    // Wait until DMA is available
+    while (dma[START_STATUS_ID] & DMA_BUSY_BIT);
+
+    // Configure DMA
+    dma[MEMORY_ADDRESS_ID] = framebuffer_address;
+    dma[SPM_ADDRESS_ID] = SPM_ADDRESS;
+    dma[TRANSFER_SIZE_ID] = BUFFER_SIZE;
+
+    // Start SPM -> memory transfer
+    dma[START_STATUS_ID] = DMA_FROM_SPM_TO_MEM | burst_size;
+
+    // Wait until transfer finishes
+    while (dma[START_STATUS_ID] & DMA_BUSY_BIT);
+
+    uint32_t status = dma[START_STATUS_ID];
+
+    if (status & DMA_ERROR_BIT)
+        printf("DMA BUS ERROR\n");
+
+    if (status & DMA_MEM_ALLIGN_ERROR_BIT)
+        printf("DMA MEMORY ALIGNMENT ERROR\n");
+
+    if (status & DMA_SPM_ALLIGN_ERROR_BIT)
+        printf("DMA SPM ALIGNMENT ERROR\n");
+
+    if (status & DMA_SPM_OUT_OF_RANGE_ERROR_BIT)
+        printf("DMA SPM RANGE ERROR\n");
+}*/
 
 int main() {
    volatile unsigned int *vga = (unsigned int *) 0X50000020;
@@ -39,20 +80,28 @@ int main() {
    
    /* Clear screen */
    for (int i = 0 ; i < SCREEN_WIDTH*SCREEN_HEIGHT ; i++) frameBuffer[i]=0;
+   //2.3
+   //dcache_flush();
 
    perf_start();
 #ifdef __REALLY_FAST__
    int color = (2<<16) | N_MAX;
    asm volatile ("l.nios_crc r0,%[in1],%[in2],0x21"::[in1]"r"(color),[in2]"r"(delta));
    pixel = (uint32_t *)frameBuffer;
+   //2.3 DMA instead of cache
+   //pixel = (uint32_t *)frameBuffer;
    fxpt_4_28 cy = CY_0;
    for (int k = 0 ; k < SCREEN_HEIGHT ; k++) {
      fxpt_4_28 cx = CX_0;
+     //2.3
+     //volatile uint32_t *pixel = spm_buffer;
      for (int i = 0 ; i < SCREEN_WIDTH ; i+=2) {
        asm volatile ("l.nios_rrr %[out1],%[in1],%[in2],0x20":[out1]"=r"(color):[in1]"r"(cx),[in2]"r"(cy));
        *(pixel++) = color;
        cx += delta << 1;
      }
+     //2.3
+     //dma_transfer((uint32_t)(uintptr_t)&frameBuffer[k * SCREEN_WIDTH], BURST_1024);
      cy += delta;
    }
 #else
