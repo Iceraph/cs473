@@ -148,6 +148,7 @@ void taskman_register(struct taskman_handler* handler) {
     taskman.handlers_count++;
 }
 
+//Called by a coroutine to wait for a condition to be met. The handler is used to check if the condition is met.
 void taskman_wait(struct taskman_handler* handler, void* arg) {
     void* stack = coro_stack();
     struct task_data* task_data = coro_data(stack);
