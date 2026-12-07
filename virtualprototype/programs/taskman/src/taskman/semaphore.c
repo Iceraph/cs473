@@ -5,20 +5,26 @@
 
 __global static struct taskman_handler semaphore_handler;
 
+enum semaphore_op {
+    SEMAPHORE_OP_DOWN,
+    SEMAPHORE_OP_UP,
+};
 
-struct wait_data {
-    // to be passed as an argument.
-    // what kind of data do we need to put here
-    // so that the semaphore works correctly?
-
+struct wait_data { 
+    struct taskman_semaphore* semaphore;       //pointer to the semaphore structure
+    enum semaphore_op op;                     //1 if semaphore_up, 0 if semaphore_down                 
 };
 
 static int impl(struct wait_data* wait_data) {
     // implement the semaphore logic here
     // do not forget to check the header file
+    struct taskman_semaphore* sem = wait_data->semaphore;
 
-
-    IMPLEMENT_ME;
+    if (wait_data->op == SEMAPHORE_OP_DOWN) {
+        return sem->count > 0;
+    } else {
+        return sem->count < sem->max;
+    }
 }
 
 static int on_wait(struct taskman_handler* handler, void* stack, void* arg) {
@@ -61,10 +67,30 @@ void taskman_semaphore_init(
 
 void __no_optimize taskman_semaphore_down(struct taskman_semaphore* semaphore) {
 
-    IMPLEMENT_ME;
+    //Create a wait_data structure
+    struct wait_data wait_data = {
+        .semaphore = semaphore,
+        .op = SEMAPHORE_OP_DOWN,
+    };
+
+    while (semaphore->count == 0) {
+        taskman_wait(&semaphore_handler, &wait_data);
+    }
+
+    semaphore->count--;
 }
 
 void __no_optimize taskman_semaphore_up(struct taskman_semaphore* semaphore) {
 
-    IMPLEMENT_ME;
+    //Create a wait_data structure
+    struct wait_data wait_data = {
+        .semaphore = semaphore,
+        .op = SEMAPHORE_OP_UP,
+    };
+
+    while (semaphore->count >= semaphore->max) {
+        taskman_wait(&semaphore_handler, &wait_data);
+    }
+
+    semaphore->count++;
 }

@@ -76,12 +76,12 @@ static void entry_task() {
     #endif
 
     // SECTION: uart test
-    #if 1
+    #if 0
     taskman_spawn(&uart_task, NULL, 8ull << 10);
     #endif
 
     // SECTION: semaphore test
-    #if 1
+    #if 0
     taskman_semaphore_init(&s, 0, 3);
 
     taskman_spawn(&up_task, (void*)2000, 8ull << 10);
@@ -133,8 +133,8 @@ void part2_1() {
     coro_glinit();
     taskman_glinit();
 
-    taskman_semaphore_glinit();
-    taskman_uart_glinit();
+    //taskman_semaphore_glinit();
+    //taskman_uart_glinit();
     taskman_tick_glinit();
 
     taskman_spawn(&entry_task, NULL, 4ull << 10);
