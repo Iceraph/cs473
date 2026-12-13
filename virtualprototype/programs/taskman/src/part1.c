@@ -1,6 +1,7 @@
 #include <coro/coro.h>
 #include <defs.h>
 #include <stdio.h>
+#include <locks.h>
 
 __global static char stack0[1024];
 
@@ -28,9 +29,10 @@ void part1() {
     printf("Part 1: Coroutines\n");
 
     coro_glinit();
+    init_locks(); // resets the locks to 0 (unlocked)
 
     coro_init(stack0, sizeof(stack0), &test_fn, (void*)0xDEADBEEF);
-    *(uint32_t*)coro_data(stack0) = 0xAAAABEEF;
+    *(uint32_t*)coro_data(stack0) = 0xAAAABEEF; // load 0xAAAABEEF into the coro data
 
     for (int i = 0; i < 9; ++i) {
         printf("func = %s\n", __func__);

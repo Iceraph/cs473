@@ -78,11 +78,13 @@ void taskman_glinit() {
 void* taskman_spawn(coro_fn_t coro_fn, void* arg, size_t stack_sz) {
     // use die_if_not() statements to handle error conditions (like no memory)
     die_if_not(coro_fn != NULL);
+    TASKMAN_LOCK();
     die_if_not(taskman.tasks_count < TASKMAN_NUM_TASKS);
 
     // (1) allocate stack space for the new task
     void* stack = &taskman.stack[taskman.stack_offset];
     taskman.stack_offset += stack_sz;
+    TASKMAN_RELEASE();
 
     // (2) initialize the coroutine and struct task_data
     coro_init(stack, stack_sz, coro_fn, arg);
@@ -92,9 +94,11 @@ void* taskman_spawn(coro_fn_t coro_fn, void* arg, size_t stack_sz) {
     task_data->wait.arg = NULL;
     task_data->running = 0;
 
+    TASKMAN_LOCK();
     // (3) register the coroutine in the tasks array
     taskman.tasks[taskman.tasks_count] = stack;
     taskman.tasks_count++;
+    TASKMAN_RELEASE();
 
     return stack;
 }
@@ -103,6 +107,7 @@ void* taskman_spawn(coro_fn_t coro_fn, void* arg, size_t stack_sz) {
 void taskman_loop() {
     while (!taskman.should_stop) {
         // (a) Call the `loop` functions of all the wait handlers.
+        TASKMAN_LOCK();
         for (size_t i = 0; i < taskman.handlers_count; i++) {
             struct taskman_handler* h = taskman.handlers[i];
             //If the handler has a loop function, call it.
@@ -110,16 +115,20 @@ void taskman_loop() {
                 h->loop(h);
             }
         }
+        TASKMAN_RELEASE();
 
         // (b) Iterate over all the tasks, and resume them if.
         for (size_t i = 0; i < taskman.tasks_count; i++) {
+            TASKMAN_LOCK();
             void* stack = taskman.tasks[i];
+            struct task_data* task_data = coro_data(stack);
 
-            if (coro_completed(stack, NULL)) {
+            if (coro_completed(stack, NULL) || task_data->running) { // allow to skip the task if it is already running by another Core
+                TASKMAN_RELEASE(); // otherwise skipped
                 continue;
             }
             // The task is not complete.
-            struct task_data* task_data = coro_data(stack);
+            
             struct taskman_handler* h = task_data->wait.handler;
 
             int resume = (h == NULL) || h->can_resume(h, stack, task_data->wait.arg);
@@ -127,8 +136,12 @@ void taskman_loop() {
             //the waiting handler says it can be resumed.
             if (resume) {
                 task_data->running = 1;
+                TASKMAN_RELEASE();
                 coro_resume(stack);
-                task_data->running = 0;
+                task_data->running = 0; // A lock isn't really needed, in worst case it will write 0 twice
+            }
+            else {
+                TASKMAN_RELEASE();
             }
         }
     }   
@@ -142,10 +155,12 @@ void taskman_stop() {
 
 void taskman_register(struct taskman_handler* handler) {
     die_if_not(handler != NULL);
+    TASKMAN_LOCK();
     die_if_not(taskman.handlers_count < TASKMAN_NUM_HANDLERS);
 
     taskman.handlers[taskman.handlers_count] = handler;
     taskman.handlers_count++;
+    TASKMAN_RELEASE();
 }
 
 //Called by a coroutine to wait for a condition to be met. The handler is used to check if the condition is met.

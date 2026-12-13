@@ -111,7 +111,16 @@ int __no_optimize part2_2() {
     /* start the other CPU */
     SET_CPU2_MAIN(&init_cpu2);
     set_stack_cpu2(1ull << 20 /* 1 MB*/);
-    START_CPU2();
+
+    // in part2_2(), before START_CPU2():
+    printf("main core: SPR9 = %08x\n", SPR_READ(9));
+    uint32_t r = START_CPU2();
+    printf("START_CPU2 -> %08x\n", r);
+
+    // first line of main2(), before mt_printf:
+    printf("main2 reached, SPR9 = %08x\n", SPR_READ(9));
+
+    // START_CPU2();
 
     taskman_loop();
 
